@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Doner Club – Admin</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ef8a22">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DC Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--field:#eef0f3;--ink:#0f1b2d;--muted:#6b7280;--line:#e6e8ec;--brand:#ef8a22;--brand-ink:#fff;--brand-soft:#fff3e6;--red:#e3262f;--good:#16a34a;--blue:#2563eb;--shadow:0 6px 20px rgba(15,27,45,.06)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--card:#171e27;--field:#1f2833;--ink:#eef2f7;--muted:#97a1ae;--line:#25303c;--brand:#f59a3c;--brand-ink:#1a0e02;--brand-soft:#2a1e12;--red:#ff5a5f;--good:#4ade80;--blue:#60a5fa;--shadow:0 6px 20px rgba(0,0,0,.3)}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:15px/1.45 Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;letter-spacing:-.02em;line-height:1.15}
+button,input,textarea,select{font:inherit;color:inherit}
+.wrap{max-width:900px;margin:0 auto;padding:0 16px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.btn{border:0;border-radius:14px;padding:11px 16px;font-weight:700;background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.or{background:var(--brand);color:var(--brand-ink)}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn.red{background:transparent;color:var(--red);border:1px solid var(--line)}
+.btn.sm{padding:7px 12px;font-size:13.5px;border-radius:11px}
+.btn:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow);margin-bottom:14px}
+.f{margin-bottom:12px}
+.f label{display:block;font-weight:600;font-size:13px;margin-bottom:5px;color:var(--muted)}
+.f input,.f textarea,.f select,.in{width:100%;border:2px solid transparent;background:var(--field);border-radius:12px;padding:10px 12px;font-size:15px;outline:none}
+.f input:focus,.f textarea:focus,.f select:focus,.in:focus{border-color:var(--brand)}
+.f textarea{min-height:70px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:14px;font-weight:600;z-index:90;opacity:0;pointer-events:none;transition:.25s;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}.toast.err{background:var(--red);color:#fff}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;user-select:none}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{width:40px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:.2s;flex:none}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw input:checked+i{background:var(--good)}.sw input:checked+i::after{left:19px}
+.sw.offer input:checked+i{background:var(--brand)}
+.sw input:focus-visible+i{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<style>
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .card{width:100%;max-width:380px;padding:24px}
+.login .mk{width:60px;height:60px;border-radius:18px;background:var(--brand-soft);display:grid;place-items:center;font-size:30px;margin-bottom:12px}
+.login h1{font-size:24px;margin-bottom:4px}
+.notice{background:var(--brand-soft);border-radius:14px;padding:12px 14px;font-size:13.5px;margin:12px 0}
+.err-t{color:var(--red);font-size:13px;font-weight:600;min-height:18px;margin-top:8px}
+</style>
+<section class="login hide" id="vLogin"><div class="card">
+  <div class="mk">🥙</div><h1>Admin login</h1><p class="muted small" style="margin:0 0 16px">Doner Club menu, stock, offers & orders</p>
+  <div class="notice hide" id="noConfig"><b>Not connected yet.</b> Add your Supabase URL and anon key to <code>config.js</code>, then reload. The setup guide (README.md) shows how.</div>
+  <form id="loginForm">
+    <div class="f"><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="f"><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+    <button class="btn or" style="width:100%" id="lBtn">Log in</button>
+    <div class="err-t" id="lErr"></div>
+  </form>
+</div></section>
+
+<style>
+.top{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:10px;padding-top:10px;padding-bottom:10px}
+.top h1{font-size:18px;flex:1}.top h1 small{display:block;font-family:Inter;font-size:12px;color:var(--muted);font-weight:500;letter-spacing:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:10px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:var(--field);border-radius:99px;padding:8px 14px;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--muted)}
+.tabs button.on{background:var(--brand);color:var(--brand-ink)}
+main{padding-top:16px;padding-bottom:110px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.bar .in{flex:1;min-width:150px}
+.bar select.in{flex:0 1 180px}
+</style>
+<div id="vApp" class="hide">
+<header class="top"><div class="wrap"><h1 id="aTitle">Doner Club<small id="aWho"></small></h1><a class="btn ghost sm" href="index.html" target="_blank" rel="noopener">View site ↗</a><button class="btn ghost sm" id="logout">Log out</button><button class="btn ghost sm" id="bell" type="button">🔔 Alerts</button></div>
+  <div class="wrap tabs" id="tabs"><button data-v="orders" class="on">📊 Orders & reports</button><button data-v="kot">🧾 Kitchen (KOT)</button><button data-v="customers">👥 Customers</button><button data-v="products">🍔 Products</button><button data-v="cats">🗂️ Categories</button><button data-v="posters">🎞️ Posters</button><button data-v="offers">🏷️ Offers & coupons</button><button data-v="shop">🏪 Shop details</button></div></header>
+
+<style>
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:12px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 13px;font-weight:600;font-size:13px;cursor:pointer}
+.chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+@media(min-width:700px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.stat small{color:var(--muted);font-weight:600;font-size:12.5px}
+.stat b{display:block;font-family:"Inter Tight";font-size:26px;letter-spacing:-.02em;margin-top:2px}
+.card h3{font-size:16px;margin-bottom:12px}
+.hb{display:grid;grid-template-columns:90px 1fr auto;gap:10px;align-items:center;font-size:13.5px;margin-bottom:8px}
+.hb .tr{height:12px;background:var(--field);border-radius:99px;overflow:hidden}
+.hb .tr i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.days{display:flex;align-items:flex-end;gap:4px;height:140px;padding-top:6px}
+.days div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.days i{display:block;width:100%;max-width:28px;background:var(--brand);border-radius:6px 6px 2px 2px;min-height:2px}
+.days span{font-size:10px;color:var(--muted);white-space:nowrap}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{text-align:left;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;padding:0 6px 6px 0}
+table.t td{padding:8px 6px 8px 0;border-top:1px solid var(--line)}
+table.t td.n,table.t th.n{text-align:right}
+.ord{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px;background:var(--card)}
+.ord .h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ord .h b{font-size:15px}
+.ord .meta{font-size:12.5px;color:var(--muted)}
+.ord ul{margin:8px 0;padding-left:18px;font-size:13.5px}
+.ord .act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ord select{border:0;background:var(--field);border-radius:10px;padding:6px 10px;font-weight:700;font-size:13px}
+.st-new{color:var(--blue)}.st-confirmed{color:var(--brand)}.st-completed{color:var(--good)}.st-cancelled{color:var(--red)}
+@media(max-width:640px){#repGrid{grid-template-columns:1fr}}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--field)}
+</style>
+<main class="wrap" id="vOrders">
+  <div class="chips" id="range"><button data-r="today" class="on">Today</button><button data-r="yesterday">Yesterday</button><button data-r="7">Last 7 days</button><button data-r="30">Last 30 days</button><button data-r="month">This month</button><button data-r="custom">Custom</button></div>
+  <div class="bar hide" id="customRange"><input class="in" type="date" id="dFrom"><input class="in" type="date" id="dTo"><button class="btn sm" id="dGo">Show</button></div>
+  <div class="stats" id="stats"></div>
+  <div class="grid2" style="gap:14px;align-items:start" id="repGrid">
+    <div class="card"><h3>By order type</h3><div id="byType"></div></div>
+    <div class="card"><h3>Top items</h3><div id="topItems"></div></div>
+  </div>
+  <div class="card" id="dailyCard"><h3>Sales per day</h3><div class="days" id="daily"></div></div>
+  <div class="bar"><h2 style="font-size:20px;flex:1">Orders</h2><button class="btn ghost sm" id="refresh">↻ Refresh</button><button class="btn ghost sm" id="csv">⬇ CSV</button></div>
+  <div class="chips" id="stFilter"><button data-s="all" class="on">All</button><button data-s="new">New</button><button data-s="confirmed">Confirmed</button><button data-s="completed">Completed</button><button data-s="cancelled">Cancelled</button></div>
+  <div id="orders"></div>
+  <p class="muted small">Orders are saved when the customer taps “Send order on WhatsApp”. Confirm each one in WhatsApp. Cancelled orders are left out of sales.</p>
+</main>
+
+<style>
+.ccard{border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px;background:var(--card)}
+.ccard .h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.ccard .h b{font-size:15px}
+.ccard .meta{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.45;word-break:break-word}
+.ccard .pill.rep{background:#e7f6ec;color:#15803d}
+.ccard .act{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+</style>
+<main class="wrap hide" id="vCustomers">
+  <div class="bar"><input class="in" id="cSearch" type="search" placeholder="Search name or phone"><button class="btn ghost sm" id="cRefresh">↻ Refresh</button></div>
+  <div class="chips" id="cFilter"><button data-f="all" class="on">All</button><button data-f="repeat">🔁 Repeat</button><button data-f="once">One-time</button></div>
+  <p class="muted small" id="cCount" style="margin:0 0 8px"></p>
+  <div id="custList"></div>
+  <p class="muted small">Customers are grouped by phone number from saved orders. Cancelled orders are left out. Repeat = 2 or more orders.</p>
+</main>
+
+<style>
+.prow{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:8px}
+.prow .th{flex:none;width:56px;height:56px;border-radius:14px;background:var(--brand-soft);display:grid;place-items:center;font-size:28px;overflow:hidden;cursor:pointer}
+.prow .th img{width:100%;height:100%;object-fit:cover}
+.prow .nm{flex:1;min-width:0;cursor:pointer}
+.prow .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .nm span{font-size:12.5px;color:var(--muted)}
+.prow .tg{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.prow.off{opacity:.55}
+.cgh{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 8px}
+.empty{text-align:center;padding:30px 10px;color:var(--muted)}
+</style>
+<main class="wrap hide" id="vProducts">
+  <div class="bar"><input class="in" id="pSearch" type="search" placeholder="Search products"><select class="in" id="pCat"></select><button class="btn or" id="pNew">+ Add product</button></div>
+  <div class="card hide" id="seedCard"><b>Your menu is empty.</b><p class="muted small" style="margin:4px 0 10px">Start from the Doner Club sample menu (categories, products, offers and slider posters), then edit prices and add photos. Or add products one by one.</p><button class="btn" id="seed">Load sample menu</button></div>
+  <div id="pList"></div>
+</main>
+
+<main class="wrap hide" id="vCats">
+  <div class="bar"><p class="muted small" style="flex:1;margin:0">Categories show as round tiles on the menu, in this order.</p><button class="btn or" id="cAdd">+ Add category</button></div>
+  <div id="cList"></div>
+</main>
+
+<style>
+.rows .r{display:grid;gap:8px;align-items:center;margin-bottom:8px}
+.rows.vx .r{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rows.vx .r .in{flex:1 1 130px;min-width:0;width:auto}
+.rows.vx .r .in[type=number]{flex:0 0 88px}
+.rows.vx .r .x{flex:0 0 32px}
+.rows .r .in{min-width:0}
+.rows .r .sot{display:flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:var(--muted);cursor:pointer;line-height:1.1}
+.rows .r .sot input{accent-color:var(--brand);width:15px;height:15px;margin:0;flex:none}
+.rows.cp .r{grid-template-columns:1fr 1fr;background:var(--field);border-radius:14px;padding:10px}
+.rows.cp .r .in{background:var(--card)}
+.x{border:0;background:var(--field);width:36px;height:40px;border-radius:10px;cursor:pointer;font-size:18px;color:var(--red)}
+.bn{background:var(--field);border-radius:16px;padding:12px;margin-bottom:10px}
+.bn .in{background:var(--card)}
+.bn.off .pv{opacity:.4}
+.bn .pv{border-radius:14px;color:#fff;padding:12px 14px;margin-bottom:10px;position:relative;min-height:80px;overflow:hidden}
+.bn .pv.hasimg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bn .pv.hasimg span,.bn .pv.hasimg b,.bn .pv.hasimg i{display:none}
+.bn .pv b{display:block;font-family:"Inter Tight";font-size:18px;margin-top:4px;padding-right:56px}
+.bn .pv span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:.9}
+.bn .pv i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:42px;font-style:normal}
+.bn .ops{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:15}
+.savebar .wrap{display:flex;gap:10px;align-items:center}
+.logo-pv{width:64px;height:64px;border-radius:18px;background:var(--brand-soft);display:grid;place-items:center;font-size:30px;overflow:hidden;flex:none}
+.logo-pv img{width:100%;height:100%;object-fit:cover}
+#vPosters,#vOffers,#vShop{padding-bottom:100px}
+.hrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line)}
+.hrow b{min-width:86px;font-size:13px}
+.hrow input[type=time]{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:10px;padding:7px 8px;font:inherit;font-size:13.5px;width:112px}
+.hrow .sw{font-size:12px}
+</style>
+<main class="wrap hide" id="vPosters">
+  <div class="card"><h3>🎞️ Offer slider posters</h3><p class="muted small" style="margin:-6px 0 12px">The swipeable posters at the top of the menu. Tapping one opens what you pick in “Opens”.</p><div id="bList"></div><button class="btn ghost sm" id="bAdd">+ Add poster</button></div>
+</main>
+<main class="wrap hide" id="vOffers">
+  <div class="card"><h3>🏷️ Automatic discount</h3><p class="muted small" style="margin:-6px 0 12px">Applied to every order above the minimum. Set % to 0 to turn it off.</p>
+    <div class="grid3"><div class="f"><label>% off</label><input id="sPct" type="number" min="0" max="90"></div><div class="f"><label>Min. order ₹</label><input id="sMin" type="number" min="0"></div><div class="f"><label>Max. discount ₹</label><input id="sMax" type="number" min="0"></div></div></div>
+  <div class="card"><h3>🎟️ Coupon codes</h3><div class="rows cp" id="cpList"></div><button class="btn ghost sm" id="cpAdd">+ Add coupon</button></div>
+  <div class="card"><h3>🛵 Delivery</h3><div class="grid2"><div class="f"><label>Delivery charge ₹</label><input id="sFee" type="number" min="0"></div><div class="f"><label>Free delivery above ₹ (0 = never)</label><input id="sFree" type="number" min="0"></div></div></div>
+</main>
+<main class="wrap hide" id="vShop">
+  <div class="card"><h3>🕒 Shop open or closed</h3>
+    <label class="sw"><input type="checkbox" id="sOpen"><i></i><span id="sOpenTx">Shop is open</span></label>
+    <p class="muted small" style="margin:6px 0 0">Turn this off for a holiday. The shop stays closed until you turn it back on.</p>
+    <div style="height:1px;background:var(--line);margin:16px 0"></div>
+    <label class="sw"><input type="checkbox" id="sHoursOn"><i></i>Open and close by opening hours</label>
+    <p class="muted small" style="margin:6px 0 0">The shop closes by itself outside these times. Times use the phone clock of the customer.</p>
+    <div id="hoursList"></div>
+    <div class="f" style="margin-top:14px"><label>Message shown when closed</label><input id="sClosedNote" maxlength="90" placeholder="We open at 6 PM today"><p class="muted small" style="margin:6px 0 0">Customers still see the menu. They cannot add items or send an order while you are closed.</p></div>
+    <p class="muted small" id="sNow" style="margin:12px 0 0;font-weight:700"></p>
+  </div>
+  <div class="card"><h3>🏪 Shop details</h3>
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><div class="logo-pv" id="logoPv">🥙</div><div><label class="btn ghost sm">Upload logo<input type="file" accept="image/*" id="logoFile" hidden></label> <button class="btn red sm" id="logoRm">Remove</button></div></div>
+    <div class="f"><label>Restaurant name</label><input id="sName"></div>
+    <div class="f"><label>Tagline</label><input id="sTag"></div>
+    <div class="f"><label>About (shown in Profile)</label><textarea id="sAbout"></textarea></div>
+    <div class="grid2"><div class="f"><label>WhatsApp number for orders (with 91, digits only)</label><input id="sWa" inputmode="numeric" placeholder="919876543210"></div><div class="f"><label>Call number (shown)</label><input id="sCall"></div></div>
+    <div class="f"><label>Address</label><input id="sAddr"></div>
+    <div class="f"><label>Google Maps search (name + area)</label><input id="sMaps"></div>
+    <div class="f"><label>Google Maps location link (optional)</label><input id="sMapLink" placeholder="Paste from Google Maps → Share → Copy link"><p class="muted small" style="margin:6px 0 0">If you add this link, the Address and Get Directions buttons open your exact shop pin.</p></div>
+    <div class="grid2"><div class="f"><label>Facebook link</label><input id="sFb"></div><div class="f"><label>Instagram link</label><input id="sIg"></div></div>
+  </div>
+</main>
+<div class="savebar hide" id="savebar"><div class="wrap"><span class="muted small" style="flex:1" id="sState">Changes go live on the menu when you save.</span><button class="btn or" id="sSave">Save changes</button></div></div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:50;background:rgba(15,27,45,.45);display:none;align-items:flex-end;justify-content:center}
+.ov.open{display:flex}
+.sheet{background:var(--bg);width:100%;max-width:620px;max-height:94vh;border-radius:26px 26px 0 0;display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:660px){.ov{align-items:center}.sheet{border-radius:26px}}
