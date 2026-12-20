@@ -86,7 +86,7 @@ main{padding-top:16px;padding-bottom:110px}
 .bar select.in{flex:0 1 180px}
 </style>
 <div id="vApp" class="hide">
-<header class="top"><div class="wrap"><h1 id="aTitle">Doner Club<small id="aWho"></small></h1><a class="btn ghost sm" href="index.html" target="_blank" rel="noopener">View site ↗</a><button class="btn ghost sm" id="logout">Log out</button><button class="btn ghost sm" id="bell" type="button">🔔 Alerts</button></div>
+<header class="top"><div class="wrap"><h1 id="aTitle">Doner Club<small id="aWho"></small></h1><a class="btn ghost sm" href="index.html" target="_blank" rel="noopener">View site ↗</a><button class="btn ghost sm" id="bell" type="button">🔔 Alerts</button><button class="btn ghost sm" id="logout">Log out</button></div>
   <div class="wrap tabs" id="tabs"><button data-v="orders" class="on">📊 Orders & reports</button><button data-v="kot">🧾 Kitchen (KOT)</button><button data-v="customers">👥 Customers</button><button data-v="products">🍔 Products</button><button data-v="cats">🗂️ Categories</button><button data-v="posters">🎞️ Posters</button><button data-v="offers">🏷️ Offers & coupons</button><button data-v="shop">🏪 Shop details</button></div></header>
 
 <style>
