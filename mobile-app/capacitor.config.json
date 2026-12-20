@@ -1,0 +1,13 @@
+{
+  "appId": "com.donerclub.admin",
+  "appName": "Doner Club Admin",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#ef8a22"
+    }
+  }
+}
