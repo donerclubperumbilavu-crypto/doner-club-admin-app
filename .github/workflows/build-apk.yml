@@ -62,6 +62,10 @@ jobs:
         working-directory: mobile-app/android
         run: |
           python3 -c 'import os,re; p="variables.gradle"; s=open(p).read(); api=os.environ["ANDROID_API"]; s=re.sub(r"(compileSdkVersion\s*=?\s*)\d+", lambda m: m.group(1)+api, s); s=re.sub(r"(targetSdkVersion\s*=?\s*)\d+", lambda m: m.group(1)+api, s); open(p,"w").write(s); print(s)'
+          if [ "$ANDROID_API" -lt 37 ]; then
+            echo "configurations.all { resolutionStrategy { force 'androidx.core:core:1.16.0', 'androidx.core:core-ktx:1.16.0' } }" >> app/build.gradle
+            tail -n 3 app/build.gradle
+          fi
 
       - name: Build the APK
         working-directory: mobile-app/android
