@@ -1,0 +1,19 @@
+{
+  "name": "doner-club-admin-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Doner Club Admin Android app (orders, alerts, KOT, bill, menu)",
+  "scripts": {
+    "add-android": "cap add android",
+    "sync": "cap sync android",
+    "build": "cap sync android && cd android && gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}
