@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the files
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0" || sdkmanager "platforms;android-37"
+
+      - name: Join the admin page parts
+        working-directory: mobile-app
+        run: |
+          mkdir -p www
+          cp www-src/icon-*.png www-src/config.js www-src/native.js www-src/sample-menu.js www-src/sw.js www-src/manifest.json www/
+          cat www-src/admin.html.part* > www/admin.html
+          cp www/admin.html www/index.html
+
+      - name: Install app packages
+        working-directory: mobile-app
+        run: npm install --no-audit --no-fund
+
+      - name: Add the Android project
+        working-directory: mobile-app
+        run: npx cap add android
+
+      - name: Copy the web files into the app
+        working-directory: mobile-app
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: mobile-app/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Save the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: doner-club-admin-apk
+          path: mobile-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
