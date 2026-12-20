@@ -27,15 +27,23 @@ jobs:
         run: |
           SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKM" ] || SDKM="$(command -v sdkmanager)"
+          SDKM="$(cd "$(dirname "$SDKM")" && pwd)/$(basename "$SDKM")"
+          SDK="$(cd "$(dirname "$SDKM")/../../.." && pwd)"
           yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          PKG=""
           API=""
-          for a in 38 37 36 35 34; do
-            echo "Trying Android API $a"
-            if "$SDKM" "platforms;android-$a" > /dev/null 2>&1; then API="$a"; break; fi
+          for p in 38.0 38 37.0 37.2 37.1 37 36 35 34; do
+            echo "Trying Android platform $p"
+            if "$SDKM" "platforms;android-$p" > /dev/null 2>&1; then PKG="$p"; API="${p%%.*}"; break; fi
           done
           if [ -z "$API" ]; then echo "No Android platform could be installed"; exit 1; fi
           "$SDKM" "build-tools;$API.0.0" > /dev/null 2>&1 || true
-          echo "Using Android API $API"
+          # API 37 ships as android-37.0; Gradle looks for the android-37 folder name.
+          if [ -d "$SDK/platforms/android-$PKG" ] && [ ! -e "$SDK/platforms/android-$API" ]; then
+            ln -s "android-$PKG" "$SDK/platforms/android-$API"
+          fi
+          ls "$SDK/platforms"
+          echo "Using Android API $API ($PKG)"
           echo "ANDROID_API=$API" >> "$GITHUB_ENV"
 
       - name: Join the admin page parts
@@ -62,10 +70,6 @@ jobs:
         working-directory: mobile-app/android
         run: |
           python3 -c 'import os,re; p="variables.gradle"; s=open(p).read(); api=os.environ["ANDROID_API"]; s=re.sub(r"(compileSdkVersion\s*=?\s*)\d+", lambda m: m.group(1)+api, s); s=re.sub(r"(targetSdkVersion\s*=?\s*)\d+", lambda m: m.group(1)+api, s); open(p,"w").write(s); print(s)'
-          if [ "$ANDROID_API" -lt 37 ]; then
-            echo "allprojects { configurations.all { resolutionStrategy { force 'androidx.core:core:1.17.0', 'androidx.core:core-ktx:1.17.0' } } }" >> build.gradle
-            tail -n 3 build.gradle
-          fi
 
       - name: Build the APK
         working-directory: mobile-app/android
