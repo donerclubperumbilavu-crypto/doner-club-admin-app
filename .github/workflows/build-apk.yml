@@ -67,7 +67,15 @@ jobs:
         working-directory: mobile-app/android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon > gradle-build.log 2>&1 || { tail -n 80 gradle-build.log; exit 1; }
+
+      - name: Save the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: mobile-app/android/gradle-build.log
+          if-no-files-found: ignore
 
       - name: Save the APK
         uses: actions/upload-artifact@v4
