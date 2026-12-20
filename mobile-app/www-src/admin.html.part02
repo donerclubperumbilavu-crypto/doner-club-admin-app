@@ -1,0 +1,250 @@
+  editingCat = id; $("#cTitle").textContent = id ? "Edit category" : "New category";
+  $("#cName").value = c.name; $("#cIcon").value = c.icon||""; $("#cSort").value = c.sort??0; $("#cErr").textContent = "";
+  $("#cDel").classList.toggle("hide", !id); openOv("#ovC"); }
+$("#cSave").onclick = async () => { const row = { name:$("#cName").value.trim(), icon:$("#cIcon").value.trim()||"🍽️", sort:+$("#cSort").value||0 };
+  if(!row.name) return $("#cErr").textContent = "Enter a name.";
+  try{ if(editingCat){ await q(sb.from("categories").update(row).eq("id", editingCat)); Object.assign(CATS.find(c=>c.id===editingCat), row); }
+    else { const [r] = await q(sb.from("categories").insert(row).select()); CATS.push(r); }
+    CATS.sort((a,b) => (a.sort-b.sort) || a.name.localeCompare(b.name)); closeOv(); renderCats(); toast("Saved ✓"); }catch(e){ fail(e); } };
+$("#cDel").onclick = async () => { const c = CATS.find(x=>x.id===editingCat), n = PRODS.filter(p=>p.category_id===c.id).length;
+  if(!ask(n ? `Delete ${c.name}? Its ${n} products will be hidden until you move them to another category.` : `Delete ${c.name}?`)) return;
+  try{ await q(sb.from("categories").delete().eq("id", c.id)); CATS = CATS.filter(x=>x.id!==c.id); PRODS.forEach(p => { if(p.category_id===c.id) p.category_id = null; }); closeOv(); renderCats(); toast("Deleted"); }catch(e){ fail(e); } };
+
+/* ================= Load sample menu ================= */
+$("#seed").onclick = async () => { $("#seed").disabled = true; $("#seed").textContent = "Loading…";
+  try{
+    const idMap = {};
+    for(const [k,m] of window.SAMPLE_MENU.entries()){
+      const [cat] = await q(sb.from("categories").insert({ name:m.cat, icon:m.icon, sort:k }).select()); CATS.push(cat);
+      const rows = m.items.map((i,n) => ({ category_id:cat.id, name:i.name, sub:i.sub, description:i.desc, emoji:i.emoji, rating:i.rating,
+        variants:i.variants, addons:i.addons, offer:!!i.offer, was:i.was||null, in_stock:true, active:true, sort:n }));
+      const ins = await q(sb.from("products").insert(rows).select());
+      ins.forEach((r,n) => { PRODS.push(r); idMap[m.items[n].id] = r.id; });
+    }
+    const cfg = JSON.parse(JSON.stringify(window.SAMPLE_CONFIG));
+    cfg.banners.forEach(b => { if(idMap[b.go]) b.go = idMap[b.go]; });
+    SET = cfg; await q(sb.from("settings").upsert({ id:1, data:cfg, updated_at:new Date().toISOString() }));
+    renderProducts(); toast("Sample menu loaded ✓ Now edit prices and add photos.");
+  }catch(e){ fail(e); }
+  $("#seed").disabled = false; $("#seed").textContent = "Load sample menu"; };
+
+/* ================= Settings, offers, coupons, posters ================= */
+const BGS = [["Fire orange","linear-gradient(135deg,#6e1a0c,#c8401a 55%,#f08a24)"],["Night blue","linear-gradient(135deg,#1d2b4f,#3b4fa0 55%,#7a6cf0)"],["Fresh green","linear-gradient(135deg,#0f4a33,#17805a 55%,#4cc38a)"],["Berry pink","linear-gradient(135deg,#7a1036,#c22a5a 55%,#f0708f)"],["Golden","linear-gradient(135deg,#5b3a00,#b37400 55%,#f2b630)"],["Charcoal","linear-gradient(135deg,#111,#333 55%,#555)"]];
+function goOptions(sel){
+  return `<option value="offers">🔥 Special offers</option>` +
+    `<optgroup label="Category">${CATS.map(c => `<option value="${esc(c.name)}" ${sel===c.name?"selected":""}>${esc(c.icon)} ${esc(c.name)}</option>`).join("")}</optgroup>` +
+    `<optgroup label="Product">${PRODS.map(p => `<option value="${p.id}" ${sel===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</optgroup>`;
+}
+const CORNERS = [["bl","Bottom left"],["br","Bottom right"],["tl","Top left"],["tr","Top right"],["c","Middle"]];
+function bannerHtml(b,k){
+  const pos = CORNERS.some(c => c[0]===b.ctaPos) ? b.ctaPos : "bl";
+  return `<div class="bn${b.off?" off":""}" data-k="${k}"><div class="pv${b.img?" hasimg":""}" style="background:${b.img?"#111":esc(b.bg||BGS[0][1])}">${b.img?`<img src="${esc(b.img)}" alt="">`:""}<span>${esc(b.tag)}</span><b>${esc(b.title)}</b><i>${esc(b.emoji)}</i></div>
+    <div class="f"><label>1. Poster image (PNG) — the main part</label><div style="display:flex;gap:6px;flex-wrap:wrap"><label class="btn sm">Upload image<input type="file" accept="image/*" data-bimg hidden></label>${b.img?`<button type="button" class="btn red sm" data-bimgrm>Remove image</button>`:""}</div><p class="muted small" style="margin:6px 0 0">With an image, the poster shows the picture, the time and the Order now button. Without an image, the text below is used.</p></div>
+    <div class="grid2"><div class="f"><label>2. Big text</label><input class="in" data-b="title" value="${esc(b.title)}" maxlength="50"></div>
+      <div class="f"><label>3. Small text</label><input class="in" data-b="sub" value="${esc(b.sub)}" maxlength="70"></div></div>
+    <div class="grid2"><div class="f"><label>4. Time (English)</label><input class="in" data-b="time" value="${esc(b.time||"")}" maxlength="40" placeholder="Today 6 PM – 11 PM"></div>
+      <div class="f"><label>Small tag</label><input class="in" data-b="tag" value="${esc(b.tag)}" maxlength="24"></div></div>
+    <div class="grid2"><div class="f"><label>Order now button</label><label class="sw" style="margin-bottom:8px"><input type="checkbox" data-b="cta" ${b.cta===false?"":"checked"}><i></i>Show button</label><select class="in" data-b="ctaPos">${CORNERS.map(([v,n]) => `<option value="${v}" ${pos===v?"selected":""}>${n}</option>`).join("")}</select></div>
+      <div class="f"><label>Emoji</label><input class="in" data-b="emoji" value="${esc(b.emoji)}" maxlength="4"></div></div>
+    <div class="grid2"><div class="f"><label>Colour</label><select class="in" data-b="bg">${BGS.map(([n,v]) => `<option value="${v}" ${b.bg===v?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div class="f"><label>Opens</label><select class="in" data-b="go">${goOptions(b.go)}</select></div></div>
+    <label class="sw" style="margin-bottom:6px"><input type="checkbox" data-boff ${b.off?"":"checked"}><i></i>Show this poster</label>
+    <div class="ops"><button type="button" class="btn ghost sm" data-m="-1">↑</button><button type="button" class="btn ghost sm" data-m="1">↓</button><button type="button" class="btn red sm" data-rm>Remove</button></div></div>`;
+}
+function cpHtml(code, c){
+  return `<div class="r"><div class="f" style="margin:0"><label>Code</label><input class="in" data-c="code" value="${esc(code)}" maxlength="20" style="text-transform:uppercase"></div>
+    <div class="f" style="margin:0"><label>Type</label><select class="in" data-c="type"><option value="flat" ${c.type==="flat"?"selected":""}>₹ off</option><option value="pct" ${c.type==="pct"?"selected":""}>% off</option><option value="freedel" ${c.type==="freedel"?"selected":""}>Free delivery</option></select></div>
+    <div class="f" style="margin:0"><label>Value (₹ or %)</label><input class="in" data-c="value" type="number" min="0" value="${c.value??""}"></div>
+    <div class="f" style="margin:0"><label>Min. order ₹</label><input class="in" data-c="min" type="number" min="0" value="${c.min??0}"></div>
+    <div class="f" style="margin:0"><label>Max. discount ₹ (% only)</label><input class="in" data-c="max" type="number" min="0" value="${c.max??""}"></div>
+    <div class="f" style="margin:0"><label>Shown to customer</label><input class="in" data-c="label" value="${esc(c.label||"")}" maxlength="50"></div>
+    <button type="button" class="btn red sm" data-rm style="grid-column:1/-1">Remove coupon</button></div>`;
+}
+const setLogo = () => setPv($("#logoPv"), SET.logoUrl, "🥙");
+const DAYS7 = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"], DAYORDER = [1,2,3,4,5,6,0];
+function renderHours(){ const d = (SET.hours && SET.hours.days) || [];
+  $("#hoursList").innerHTML = DAYORDER.map(i => { const s = d[i] || { o:"10:00", c:"23:00", off:false };
+    return `<div class="hrow" data-day="${i}"><b>${DAYS7[i]}</b><input type="time" data-h="o" value="${s.o||"10:00"}"><span class="muted small">to</span><input type="time" data-h="c" value="${s.c||"23:00"}"><label class="sw"><input type="checkbox" data-h="off" ${s.off?"checked":""}><i></i>Closed</label></div>`; }).join(""); }
+const minsOf = t => { const [h,m] = String(t||"").split(":").map(Number); return (h||0)*60+(m||0); };
+const fmtT = t => { const [h,m] = String(t||"").split(":").map(Number); const ap = h>=12?"PM":"AM", hh = h%12||12; return `${hh}${m?":"+String(m).padStart(2,"0"):""} ${ap}`; };
+function readHours(){ const a = []; $$("#hoursList .hrow").forEach(r => a[+r.dataset.day] = {
+  o: r.querySelector("[data-h=o]").value || "10:00", c: r.querySelector("[data-h=c]").value || "23:00", off: r.querySelector("[data-h=off]").checked });
+  return { on: $("#sHoursOn").checked, days: a }; }
+function shopState(cfg){ const h = cfg.hours || {}, d = Array.isArray(h.days)?h.days:[], res = { open:true, note:"" };
+  if(cfg.closed === true) return { open:false, note: cfg.closedNote || "We are closed now." };
+  if(!h.on || d.length < 7) return res;
+  const now = new Date(), day = now.getDay(), m = now.getHours()*60+now.getMinutes();
+  const win = s => (s && !s.off) ? [minsOf(s.o), minsOf(s.c)||1440] : null;
+  const t = win(d[day]), p = win(d[(day+6)%7]);
+  if(t && (t[1] === t[0] || (t[1] > t[0] ? (m >= t[0] && m < t[1]) : m >= t[0]))) return res;
+  if(p && p[1] <= p[0] && p[1] > 0 && m < p[1]) return res;
+  for(let k=0;k<8;k++){ const s = d[(day+k)%7]; if(!s || s.off) continue; const st = minsOf(s.o);
+    if(k === 0){ if(st > m) return { open:false, note:`We open today at ${fmtT(s.o)}.` }; continue; }
+    return { open:false, note:`We open ${k===1?"tomorrow":DAYS7[(day+k)%7]} at ${fmtT(s.o)}.` }; }
+  return { open:false, note:"We are closed now." }; }
+function showStatus(){ const st = shopState(SET); const el = $("#sNow"); if(!el) return;
+  el.textContent = (st.open ? "Status now: OPEN" : "Status now: CLOSED — " + st.note) + (SET.closed===true ? " (holiday switch is off)" : ""); }
+function renderSettings(){
+  const s = SET; $("#sName").value = s.shopName||""; $("#sTag").value = s.tagline||""; $("#sAbout").value = s.about||"";
+  $("#sOpen").checked = s.closed !== true; $("#sOpenTx").textContent = s.closed === true ? "Shop is closed" : "Shop is open";
+  $("#sClosedNote").value = s.closedNote||"";
+  $("#sHoursOn").checked = !!(s.hours && s.hours.on); renderHours(); showStatus();
+  $("#sWa").value = s.whatsappNumber||""; $("#sCall").value = s.callNumber||""; $("#sAddr").value = s.address||""; $("#sMaps").value = s.mapsQuery||"";
+  $("#sMapLink").value = s.mapsLink||"";
+  $("#sFb").value = s.facebook||""; $("#sIg").value = s.instagram||"";
+  $("#sFee").value = s.delivery?.fee ?? 0; $("#sFree").value = s.delivery?.freeAbove ?? 0;
+  $("#sPct").value = s.autoOffer?.pct ?? 0; $("#sMin").value = s.autoOffer?.minSubtotal ?? 0; $("#sMax").value = s.autoOffer?.maxOff ?? "";
+  $("#bList").innerHTML = (s.banners||[]).map(bannerHtml).join("") || `<p class="muted small">No posters — the slider is hidden.</p>`;
+  $("#cpList").innerHTML = Object.entries(s.coupons||{}).map(([k,c]) => cpHtml(k,c)).join("");
+  setLogo();
+}
+function readBanners(){ return $$("#bList .bn").map(el => { const b = {}; el.querySelectorAll("[data-b]").forEach(i => b[i.dataset.b] = i.type==="checkbox" ? i.checked : i.value.trim());
+  const t = el.querySelector("[data-boff]"); b.off = !(t && t.checked); return b; }); }
+$("#bList").addEventListener("input", e => { const el = e.target.closest(".bn"); if(!el) return; const b = {}; el.querySelectorAll("[data-b]").forEach(i => b[i.dataset.b] = i.value);
+  const pv = el.querySelector(".pv"); pv.style.background = b.bg; pv.querySelector("span").textContent = b.tag; pv.querySelector("b").textContent = b.title; pv.querySelector("i").textContent = b.emoji; });
+$("#bList").addEventListener("click", e => { const el = e.target.closest(".bn"); if(!el) return; const list = readBanners(), k = [...$("#bList").children].indexOf(el);
+  if(e.target.closest("[data-bimgrm]")) list[k].img = "";
+  else if(e.target.closest("[data-rm]")) list.splice(k,1);
+  else if(e.target.closest("[data-m]")){ const j = k + +e.target.closest("[data-m]").dataset.m; if(j<0||j>=list.length) return; [list[k],list[j]] = [list[j],list[k]]; }
+  else return;
+  SET.banners = list; $("#bList").innerHTML = list.map(bannerHtml).join(""); });
+$("#bList").addEventListener("change", async e => {
+  const up = e.target.closest("[data-bimg]");
+  if(up){ const f = up.files[0]; if(!f) return; const k = [...$("#bList").children].indexOf(up.closest(".bn"));
+    const list = readBanners(); const pv = up.closest(".bn").querySelector(".pv"); pv.textContent = "⏳";
+    try{ list[k].img = await upload(f, "poster"); SET.banners = list; $("#bList").innerHTML = list.map(bannerHtml).join(""); toast("Poster image added — tap Save changes"); }
+    catch(err){ $("#bList").innerHTML = list.map(bannerHtml).join(""); fail(err); } up.value = ""; return; }
+  const t = e.target.closest("[data-boff]"); if(!t) return;
+  const list = readBanners(); SET.banners = list; $("#bList").innerHTML = list.map(bannerHtml).join("");
+  toast(t.checked ? "Poster on" : "Poster hidden"); });
+$("#bAdd").onclick = () => { SET.banners = readBanners(); SET.banners.push({ tag:"New offer", title:"Your offer here", sub:"Short details", emoji:"🔥", bg:BGS[0][1], go:"offers", cta:true, ctaPos:"bl" }); $("#bList").innerHTML = SET.banners.map(bannerHtml).join(""); };
+$("#cpAdd").onclick = () => $("#cpList").insertAdjacentHTML("beforeend", cpHtml("", { type:"flat", value:"", min:0, label:"" }));
+$("#cpList").addEventListener("click", e => { if(e.target.closest("[data-rm]")) e.target.closest(".r").remove(); });
+$("#sOpen").addEventListener("change", e => { $("#sOpenTx").textContent = e.target.checked ? "Shop is open" : "Shop is closed"; showStatus(); });
+$("#sHoursOn").addEventListener("change", showStatus);
+$("#hoursList").addEventListener("change", showStatus);
+$("#logoFile").addEventListener("change", async e => { const f = e.target.files[0]; if(!f) return; $("#logoPv").innerHTML = "⏳";
+  try{ SET.logoUrl = await upload(f, "logo"); setLogo(); toast("Logo uploaded — tap Save changes"); }catch(err){ setLogo(); fail(err); } e.target.value = ""; });
+$("#logoRm").onclick = () => { SET.logoUrl = ""; setLogo(); };
+$("#sSave").onclick = async () => {
+  const wa = $("#sWa").value.replace(/\D/g,"");
+  if(!/^\d{11,15}$/.test(wa)) return toast("WhatsApp number must include the country code, e.g. 919876543210", true);
+  const coupons = {}; let bad = "";
+  $$("#cpList .r").forEach(r => { const c = {}; r.querySelectorAll("[data-c]").forEach(i => c[i.dataset.c] = i.value.trim());
+    const code = c.code.toUpperCase().replace(/\s/g,""); if(!code) return;
+    if(c.type!=="freedel" && !(+c.value>0)) bad = `Coupon ${code} needs a value.`;
+    coupons[code] = { type:c.type, value:+c.value||0, min:+c.min||0, ...(c.max?{max:+c.max}:{}), label:c.label || (c.type==="flat"?`₹${c.value} off`:c.type==="pct"?`${c.value}% off`:"Free delivery") }; });
+  if(bad) return toast(bad, true);
+  const banners = readBanners().filter(b => b.title);
+  SET = { ...SET, shopName:$("#sName").value.trim()||"Doner Club", tagline:$("#sTag").value.trim(), about:$("#sAbout").value.trim(),
+    whatsappNumber:wa, callNumber:$("#sCall").value.trim(), address:$("#sAddr").value.trim(), mapsQuery:$("#sMaps").value.trim(), mapsLink:$("#sMapLink").value.trim(),
+    facebook:$("#sFb").value.trim(), instagram:$("#sIg").value.trim(), currency:"₹",
+    delivery:{ fee:+$("#sFee").value||0, freeAbove:+$("#sFree").value||0 },
+    autoOffer:{ pct:+$("#sPct").value||0, minSubtotal:+$("#sMin").value||0, maxOff:+$("#sMax").value||0 },
+    coupons, banners,
+    closed: !$("#sOpen").checked, closedNote: $("#sClosedNote").value.trim(),
+    hours: readHours() };
+  $("#sSave").disabled = true;
+  try{ await q(sb.from("settings").upsert({ id:1, data:SET, updated_at:new Date().toISOString() })); $("#aTitle").firstChild.textContent = SET.shopName; renderSettings(); toast("Saved ✓ The menu is updated."); }
+  catch(e){ fail(e); }
+  $("#sSave").disabled = false;
+};
+
+/* ================= Orders & reports ================= */
+let range = "today", stFilter = "all";
+const dayKey = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`; };
+function rangeDates(){
+  const now = new Date(), sod = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  let from, to = new Date(sod(now).getTime() + 864e5);
+  if(range==="today") from = sod(now);
+  else if(range==="yesterday"){ from = new Date(sod(now).getTime() - 864e5); to = sod(now); }
+  else if(range==="7") from = new Date(sod(now).getTime() - 6*864e5);
+  else if(range==="30") from = new Date(sod(now).getTime() - 29*864e5);
+  else if(range==="month") from = new Date(now.getFullYear(), now.getMonth(), 1);
+  else { const a = $("#dFrom").value, b = $("#dTo").value; from = a ? new Date(a+"T00:00") : sod(now); to = b ? new Date(new Date(b+"T00:00").getTime()+864e5) : to; }
+  return { from, to };
+}
+$("#range").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; range = b.dataset.r;
+  $$("#range button").forEach(x => x.classList.toggle("on", x===b)); $("#customRange").classList.toggle("hide", range!=="custom"); if(range!=="custom") loadOrders(); });
+$("#dGo").onclick = loadOrders; $("#refresh").onclick = loadOrders;
+$("#stFilter").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; stFilter = b.dataset.s; $$("#stFilter button").forEach(x => x.classList.toggle("on", x===b)); renderOrderList(); });
+async function loadOrders(){
+  const { from, to } = rangeDates();
+  $("#orders").innerHTML = `<div class="empty">Loading…</div>`;
+  try{ ORDERS = await q(sb.from("orders").select("*").gte("created_at", from.toISOString()).lt("created_at", to.toISOString()).order("created_at",{ascending:false}).limit(3000)); }
+  catch(e){ ORDERS = []; fail(e); }
+  renderReport(from, to); renderOrderList();
+}
+function renderReport(from, to){
+  const ok = ORDERS.filter(o => o.status!=="cancelled"), sales = ok.reduce((s,o)=>s+(+o.total||0),0);
+  $("#stats").innerHTML = [["Orders", ok.length], ["Sales", money(sales)], ["Avg. order", money(ok.length?sales/ok.length:0)], ["Cancelled", ORDERS.length-ok.length]]
+    .map(([k,v]) => `<div class="stat"><small>${k}</small><b>${v}</b></div>`).join("");
+  const types = ["Pickup","Delivery","Dine-in"].map(t => { const os = ok.filter(o=>o.order_type===t); return { t, n:os.length, s:os.reduce((a,o)=>a+(+o.total||0),0) }; });
+  const maxT = Math.max(1, ...types.map(x=>x.s));
+  $("#byType").innerHTML = types.map(x => `<div class="hb"><span>${x.t} · ${x.n}</span><span class="tr"><i style="width:${x.s/maxT*100}%"></i></span><b>${money(x.s)}</b></div>`).join("");
+  const items = {}; ok.forEach(o => (o.items||[]).forEach(i => { const k = i.name; items[k] = items[k] || { q:0, s:0 }; items[k].q += +i.qty||0; items[k].s += +i.total||0; }));
+  const top = Object.entries(items).sort((a,b) => b[1].q - a[1].q).slice(0,8);
+  $("#topItems").innerHTML = top.length ? `<table class="t"><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Sales</th></tr></thead><tbody>${top.map(([k,v]) => `<tr><td>${esc(k)}</td><td class="n">${v.q}</td><td class="n">${money(v.s)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">No orders in this period.</p>`;
+  const days = []; for(let d = new Date(from); d < to && days.length < 62; d = new Date(d.getTime()+864e5)) days.push(dayKey(d));
+  $("#dailyCard").classList.toggle("hide", days.length < 2);
+  const byDay = {}; ok.forEach(o => { const k = dayKey(o.created_at); byDay[k] = (byDay[k]||0) + (+o.total||0); });
+  const maxD = Math.max(1, ...days.map(k => byDay[k]||0));
+  $("#daily").innerHTML = days.map(k => `<div title="${k}: ${money(byDay[k]||0)}"><i style="height:${(byDay[k]||0)/maxD*100}%"></i><span>${k.slice(8)}/${k.slice(5,7)}</span></div>`).join("");
+}
+function renderOrderList(){
+  const list = ORDERS.filter(o => stFilter==="all" || o.status===stFilter);
+  $("#orders").innerHTML = list.length ? list.map(o => { const t = new Date(o.created_at);
+    return `<div class="ord" data-id="${o.id}"><div class="h"><div><b>${esc(o.customer_name)}</b> <span class="pill">${esc(o.order_type)}</span><div class="meta">${esc(o.code||"")} · ${t.toLocaleDateString("en-IN",{day:"numeric",month:"short"})} ${t.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</div></div><b>${money(o.total)}</b></div>
+      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)} (${esc(i.variant)}) × ${i.qty}${i.addons&&i.addons.length?` <span class="muted">+ ${i.addons.map(esc).join(", ")}</span>`:""}</li>`).join("")}</ul>
+      <div class="meta" style="margin-bottom:8px">${o.order_type==="Delivery"?"📍 "+esc(o.address):""}${o.lat!=null&&o.lng!=null?`<br><a href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700">🗺️ Open customer location</a>`:""}${o.order_type==="Dine-in"?"🍽️ Table "+esc(o.table_no):""}${o.note?`<br>📝 ${esc(o.note)}`:""}${+o.discount?`<br>Discount ${money(o.discount)}`:""}${+o.delivery?` · Delivery ${money(o.delivery)}`:""}${o.coupon?` · ${esc(o.coupon)}`:""}</div>
+      <div class="act"><select class="st-${o.status}" data-st>${["new","confirmed","completed","cancelled"].map(s => `<option value="${s}" ${o.status===s?"selected":""}>${s[0].toUpperCase()+s.slice(1)}</option>`).join("")}</select>
+      <a class="btn ghost sm" href="tel:+91${esc(o.phone)}">📞 ${esc(o.phone)}</a><a class="btn ghost sm" href="https://wa.me/91${esc(o.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a><button class="btn ghost sm" data-kot>🧾 KOT</button><button class="btn ghost sm" data-bill>🖨 Bill</button></div></div>`; }).join("")
+    : `<div class="empty">No orders${stFilter!=="all"?" with this status":""} in this period.</div>`;
+}
+$("#orders").addEventListener("change", async e => { const s = e.target.closest("[data-st]"); if(!s) return;
+  const id = s.closest(".ord").dataset.id, o = ORDERS.find(x=>x.id===id), prev = o.status;
+  try{ await q(sb.from("orders").update({ status:s.value }).eq("id", id)); o.status = s.value; s.className = "st-"+s.value; renderReport(rangeDates().from, rangeDates().to); toast("Status updated"); }
+  catch(err){ s.value = prev; fail(err); } });
+$("#csv").onclick = () => {
+  const cols = ["code","created_at","status","customer_name","phone","order_type","address","lat","lng","table_no","note","items","subtotal","discount","delivery","total","coupon"];
+  const cell = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+  const rows = ORDERS.map(o => cols.map(c => c==="items" ? cell((o.items||[]).map(i => `${i.name} (${i.variant}) x${i.qty}${i.addons&&i.addons.length?" +"+i.addons.join("/"):""}`).join("; ")) : c==="created_at" ? cell(new Date(o.created_at).toLocaleString("en-IN")) : cell(o[c])).join(","));
+  const blob = new Blob(["﻿" + [cols.join(","), ...rows].join("\n")], { type:"text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `orders-${dayKey(new Date())}.csv`; document.body.appendChild(a); a.click(); a.remove();
+};
+
+/* ================= Customers ================= */
+let CUSTS = [], custFilter = "all";
+async function fetchAllOrders(){
+  const rows = [];
+  for(let from = 0; from < 20000; from += 1000){
+    const part = await q(sb.from("orders").select("id,created_at,customer_name,phone,order_type,address,lat,lng,total,status,items").order("created_at",{ascending:false}).range(from, from+999));
+    rows.push(...part);
+    if(part.length < 1000) break;
+  }
+  return rows;
+}
+function buildCustomers(orders){
+  const map = {};
+  orders.filter(o => o.status !== "cancelled").forEach(o => {
+    const k = String(o.phone||"").replace(/\D/g,"").slice(-10);
+    if(!k) return;
+    const c = map[k] || (map[k] = { phone:k, names:{}, count:0, spent:0, items:{}, addr:null, geo:null, last:null });
+    c.count++; c.spent += +o.total||0;
+    const nm = (o.customer_name||"").trim(); if(nm) c.names[nm] = (c.names[nm]||0) + 1;
+    (o.items||[]).forEach(i => { const n = (i.name||"").trim(); if(!n) return; c.items[n] = (c.items[n]||0) + (+i.qty||1); });
+    if(o.order_type==="Delivery" && o.address && (!c.addrAt || new Date(o.created_at) > new Date(c.addrAt))){ c.addr = o.address; c.addrAt = o.created_at; c.geo = (o.lat!=null && o.lng!=null) ? { lat:o.lat, lng:o.lng } : null; }
+    if(!c.last || new Date(o.created_at) > new Date(c.last)) c.last = o.created_at;
+  });
+  return Object.values(map).map(c => {
+    const name = Object.entries(c.names).sort((a,b) => b[1]-a[1])[0]?.[0] || "Customer";
+    const top = Object.entries(c.items).sort((a,b) => b[1]-a[1]);
+    return { ...c, name, most: top[0] || null, mostQty: top[0] ? top[0][1] : 0, repeat: c.count >= 2 };
+  }).sort((a,b) => (b.repeat - a.repeat) || (b.spent - a.spent) || (b.count - a.count));
+}
+async function loadCustomers(){
+  $("#custList").innerHTML = `<div class="empty">Loading…</div>`;
+  try{ CUSTS = buildCustomers(await fetchAllOrders()); }
+  catch(e){ CUSTS = []; fail(e); }
+  renderCustomers();
+}
