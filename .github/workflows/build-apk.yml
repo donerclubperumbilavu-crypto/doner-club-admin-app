@@ -28,11 +28,14 @@ jobs:
           SDKM="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKM" ] || SDKM="$(command -v sdkmanager)"
           yes | "$SDKM" --licenses > /dev/null 2>&1 || true
-          LIST="$("$SDKM" --list 2>/dev/null)"
-          API="$(echo "$LIST" | grep -oE 'platforms;android-[0-9]+' | sed 's/.*-//' | sort -n | tail -1)"
-          BT="$(echo "$LIST" | grep -oE 'build-tools;[0-9.]+' | sort -V | tail -1)"
-          echo "Android API $API, $BT"
-          "$SDKM" "platforms;android-$API" "$BT"
+          API=""
+          for a in 38 37 36 35 34; do
+            echo "Trying Android API $a"
+            if "$SDKM" "platforms;android-$a" > /dev/null 2>&1; then API="$a"; break; fi
+          done
+          if [ -z "$API" ]; then echo "No Android platform could be installed"; exit 1; fi
+          "$SDKM" "build-tools;$API.0.0" > /dev/null 2>&1 || true
+          echo "Using Android API $API"
           echo "ANDROID_API=$API" >> "$GITHUB_ENV"
 
       - name: Join the admin page parts
