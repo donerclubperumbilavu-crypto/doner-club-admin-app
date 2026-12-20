@@ -1,0 +1,248 @@
+function renderCustomers(){
+  const s = ($("#cSearch").value||"").toLowerCase().trim(), d = s.replace(/\D/g,"");
+  const rep = CUSTS.filter(c => c.repeat).length;
+  $("#cCount").textContent = `${CUSTS.length} customers · ${rep} repeat · ${CUSTS.length - rep} one-time`;
+  const list = CUSTS.filter(c => custFilter==="repeat" ? c.repeat : custFilter==="once" ? !c.repeat : true)
+    .filter(c => !s || c.name.toLowerCase().includes(s) || (d && c.phone.includes(d)));
+  const card = c => `<div class="ccard">
+      <div class="h"><div><b>${esc(c.name)}</b> ${c.repeat?`<span class="pill rep">🔁 Repeat · ${c.count} orders</span>`:`<span class="pill">First order</span>`}</div><b>${money(c.spent)}</b></div>
+      <div class="meta">📱 +91 ${esc(c.phone)} · 🛒 ${c.count} order${c.count===1?"":"s"} · Last: ${new Date(c.last).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}</div>
+      <div class="meta">📍 ${c.addr ? esc(c.addr) : "No delivery address"}${c.geo?` · <a href="https://www.google.com/maps?q=${c.geo.lat},${c.geo.lng}" target="_blank" rel="noopener" style="color:#2563eb;font-weight:700">Map</a>`:""}</div>
+      <div class="meta">⭐ Most ordered: ${c.most ? `<b>${esc(c.most[0])}</b> × ${c.mostQty}` : "—"}</div>
+      <div class="act"><a class="btn ghost sm" href="tel:+91${esc(c.phone)}">📞 Call</a><a class="btn ghost sm" href="https://wa.me/91${esc(c.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a></div></div>`;
+  const group = (title, arr) => arr.length ? `<div class="cgh">${title} · ${arr.length}</div>` + arr.map(card).join("") : "";
+  $("#custList").innerHTML = list.length
+    ? group("🔁 Repeat customers", list.filter(c => c.repeat)) + group("🆕 One-time customers", list.filter(c => !c.repeat))
+    : `<div class="empty">No customers found${s?" for this search":""}.</div>`;
+}
+$("#cSearch").addEventListener("input", renderCustomers);
+$("#cRefresh").onclick = loadCustomers;
+$("#cFilter").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; custFilter = b.dataset.f;
+  $$("#cFilter button").forEach(x => x.classList.toggle("on", x===b)); renderCustomers(); });
+
+/* ================= Order alerts (sound + phone notification) ================= */
+const TITLE0 = document.title;
+let ALERTS = localStorage.getItem("dc_alerts") !== "off";
+let PUSH_ON = false;
+let AC = null;
+let WATCH = { ids: null, timer: null, count: 0 };
+function audioUnlock(){ try{ if(!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if(AC.state === "suspended") AC.resume(); }catch(e){} }
+function beep(at, freq){
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.4, at + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+  o.connect(g); g.connect(AC.destination); o.start(at); o.stop(at + 0.26);
+}
+function ring(times){ if(!AC) return; try{ if(AC.state === "suspended") AC.resume(); const t = AC.currentTime + 0.03;
+  for(let i = 0; i < (times || 3); i++){ beep(t + i*0.5, 988); beep(t + i*0.5 + 0.18, 1319); } }catch(e){} }
+function updateBell(){
+  const b = $("#bell"); if(!b) return;
+  const perm = ("Notification" in window) ? Notification.permission : "unsupported";
+  b.textContent = ALERTS ? ("🔔 Alerts: on" + (PUSH_ON ? " · push" : (window.DCCap && window.DCCap.isNative) ? " · app" : (perm === "granted" ? " · phone" : ""))) : "🔕 Alerts: off";
+  b.classList.toggle("or", ALERTS);
+}
+async function toggleAlerts(){
+  ALERTS = !ALERTS; localStorage.setItem("dc_alerts", ALERTS ? "on" : "off");
+  audioUnlock(); updateBell();
+  if(!ALERTS){ toast("Alerts off"); return; }
+  if(!("Notification" in window)){ toast("Alerts on: sound + banner"); return; }
+  if(Notification.permission === "default"){ try{ await Notification.requestPermission(); }catch(e){} }
+  updateBell();
+  if(Notification.permission === "granted"){ setupPush(); toast("Alerts on ✓ New orders pop up on the phone and Windows."); }
+  else toast("Alerts on: sound + banner. To get phone pop-ups, allow notifications for this site in the browser settings.", true);
+}
+function urlB64ToUint8Array(base64String){
+  const pad = "=".repeat((4 - base64String.length % 4) % 4);
+  const b64 = (base64String + pad).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(b64); const out = new Uint8Array(raw.length);
+  for(let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+/* Ask the phone to give this browser a push address, and save it in Supabase.
+   Then the server can ring this phone even when the app is closed. */
+async function setupPush(){
+  PUSH_ON = false;
+  try{
+    if(!DC.VAPID_PUBLIC_KEY || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if(!("Notification" in window) || Notification.permission !== "granted") return;
+    if(!sb) return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(DC.VAPID_PUBLIC_KEY) });
+    const j = sub.toJSON();
+    const { data:{ user } } = await sb.auth.getUser();
+    await q(sb.from("push_subscriptions").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, email: user?.email || null }));
+    PUSH_ON = true;
+  }catch(e){ console.warn("push setup", e); }
+  updateBell();
+}
+function updateBadge(){ document.title = WATCH.count ? `(${WATCH.count}) New order · Doner Club Admin` : TITLE0; }
+function showNewBar(fresh){
+  const o = fresh[0], more = fresh.length > 1 ? ` (+${fresh.length - 1} more)` : "";
+  const b = $("#newBar");
+  b.innerHTML = `🔔 New order · ${esc(o.customer_name)} · ${money(o.total)} · ${esc(o.order_type)}${more}<small>Tap to open orders</small>`;
+  b.classList.add("show");
+  clearTimeout(showNewBar.t); showNewBar.t = setTimeout(() => b.classList.remove("show"), 15000);
+}
+async function notifyNew(fresh){
+  if(!("Notification" in window) || Notification.permission !== "granted") return;
+  const o = fresh[0];
+  const title = fresh.length === 1 ? `New order · ${o.customer_name}` : `${fresh.length} new orders`;
+  const body = fresh.slice(0, 3).map(x => `${x.code || ""} ${x.customer_name} · ${money(x.total)} · ${(x.items || []).length} items`).join("\n");
+  const opts = { body, icon: "./icon-192.png", badge: "./icon-192.png", tag: "dc-order-" + fresh.map(x => x.id).join(","), renotify: true, vibrate: [300,150,300,150,300], requireInteraction: true };
+  try{
+    const reg = await navigator.serviceWorker.getRegistration();
+    if(reg && reg.showNotification) await reg.showNotification(title, opts);
+    else new Notification(title, opts);
+  }catch(e){ console.warn("notify", e); }
+}
+async function pollNew(){
+  if(!sb || !WATCH.timer) return;
+  let rows;
+  try{
+    rows = await q(sb.from("orders").select("id,code,created_at,customer_name,phone,order_type,table_no,address,note,items,total,status").eq("status", "new").gte("created_at", new Date(Date.now() - 12*3600e3).toISOString()).order("created_at", { ascending: false }).limit(60));
+  }catch(e){ return; }
+  if(!WATCH.ids){ WATCH.ids = new Set(rows.map(r => r.id)); return; }
+  const fresh = rows.filter(r => !WATCH.ids.has(r.id));
+  rows.forEach(r => WATCH.ids.add(r.id));
+  if(!fresh.length) return;
+  fresh.reverse();
+  WATCH.count += fresh.length; updateBadge();
+  showNewBar(fresh);
+  const isNative = !!(window.DCCap && window.DCCap.notify);
+  if(ALERTS){ audioUnlock(); ring(3); if(!PUSH_ON && !isNative) notifyNew(fresh); if(isNative){ try{ window.DCCap.notify(fresh); }catch(e){ console.warn(e); } } }
+  if(show.last === "orders") loadOrders();
+  if(show.last === "kot") loadKot();
+  if(show.last === "customers") loadCustomers();
+  if($("#kAuto") && $("#kAuto").checked) printKots(fresh);
+}
+let CHAN = null;
+function listenLive(){
+  try{
+    CHAN = sb.channel("orders-live").on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, () => {
+      clearTimeout(listenLive.t); listenLive.t = setTimeout(pollNew, 250);
+    }).subscribe();
+  }catch(e){ console.warn("live", e); }
+}
+function watchStart(){ watchStop(); WATCH.ids = null; WATCH.timer = setInterval(pollNew, 8000); pollNew(); updateBell(); listenLive(); }
+function watchStop(){ if(WATCH.timer){ clearInterval(WATCH.timer); WATCH.timer = null; } WATCH.ids = null; try{ if(CHAN){ sb.removeChannel(CHAN); CHAN = null; } }catch(e){} }
+
+/* ================= Kitchen (KOT) ================= */
+let KOTS = [], KOT_T = null;
+async function loadKot(){
+  clearTimeout(KOT_T);
+  try{ KOTS = await q(sb.from("orders").select("*").in("status", ["new","confirmed"]).gte("created_at", new Date(Date.now() - 24*3600e3).toISOString()).order("created_at", { ascending: true }).limit(200)); }
+  catch(e){ KOTS = []; fail(e); }
+  renderKot();
+  KOT_T = setTimeout(() => { if(show.last === "kot") loadKot(); }, 30000);
+}
+function renderKot(){
+  $("#kotList").innerHTML = KOTS.length ? KOTS.map(o => { const t = new Date(o.created_at);
+    const mins = Math.max(0, Math.round((Date.now() - t)/60000));
+    return `<div class="kot" data-id="${o.id}"><div class="h"><div><h4>${esc(o.code || "Order")} · ${esc(o.order_type)}${o.order_type === "Dine-in" && o.table_no ? " · Table " + esc(o.table_no) : ""}</h4><div class="kmeta">${t.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})} · ${mins} min ago · ${esc(o.customer_name)}</div></div><span class="pill st-${o.status}" style="font-weight:800">${esc(String(o.status).toUpperCase())}</span></div>
+      <ul>${(o.items || []).map(i => `<li>${i.qty} × ${esc(i.name)}${i.variant ? ` <span>(${esc(i.variant)})</span>` : ""}${i.addons && i.addons.length ? `<br><span>+ ${i.addons.map(esc).join(", ")}</span>` : ""}</li>`).join("")}</ul>
+      ${o.note ? `<div class="knote">📝 ${esc(o.note)}</div>` : ""}
+      ${o.order_type === "Delivery" && o.address ? `<div class="kmeta" style="margin-bottom:8px">📍 ${esc(o.address)}</div>` : ""}
+      <div class="act"><button class="btn or sm" data-kprint>🖨 Print KOT</button>${o.status === "new" ? `<button class="btn ghost sm" data-kst="confirmed">▶ Start cooking</button>` : ""}<button class="btn ghost sm" data-kst="completed">✓ Done</button></div></div>`;
+  }).join("") : `<div class="empty">No pending orders. 🎉</div>`;
+}
+async function setKotStatus(id, status){
+  try{ await q(sb.from("orders").update({ status }).eq("id", id)); }
+  catch(e){ return fail(e); }
+  const o = KOTS.find(x => x.id === id); if(o) o.status = status;
+  const o2 = ORDERS.find(x => x.id === id); if(o2) o2.status = status;
+  if(status === "completed" || status === "cancelled") KOTS = KOTS.filter(x => x.id !== id);
+  renderKot(); toast(status === "confirmed" ? "Sent to kitchen ✓" : "Order done ✓");
+}
+function kotHtml(o){
+  const t = new Date(o.created_at);
+  const shop = (SET && SET.shopName) || "Doner Club";
+  return `<div style="text-align:center;font-weight:bold;font-size:15px">${esc(shop)}</div>
+  <div style="text-align:center">*** KOT ***</div>
+  <div>${esc(o.code || "")} · ${esc(o.order_type)}${o.order_type === "Dine-in" && o.table_no ? " · Table " + esc(o.table_no) : ""}</div>
+  <div>${t.toLocaleDateString("en-IN")} ${t.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</div>
+  ${o.order_type === "Delivery" && o.address ? `<div>${esc(o.address)}</div>` : ""}
+  <div>--------------------------------</div>
+  ${(o.items || []).map(i => `<div style="font-size:14px;font-weight:bold;margin:3px 0">${i.qty} x ${esc(i.name)}</div>${(i.variant || (i.addons && i.addons.length)) ? `<div style="font-size:11px">${esc(i.variant || "")}${i.addons && i.addons.length ? (i.variant ? " + " : "+ ") + esc(i.addons.join(", ")) : ""}</div>` : ""}`).join("")}
+  <div>--------------------------------</div>
+  ${o.note ? `<div style="font-weight:bold">NOTE: ${esc(o.note)}</div>` : ""}
+  <div style="text-align:center">${esc(o.customer_name)}</div>`;
+}
+function printKot(o){
+  if(!o) return;
+  $("#kotPrint").innerHTML = kotHtml(o);
+  setTimeout(() => { try{ window.print(); }catch(e){} }, 60);
+}
+function printKots(list){
+  const items = (list || []).filter(Boolean); if(!items.length) return;
+  $("#kotPrint").innerHTML = items.map(kotHtml).join('<div style="page-break-after:always;height:0"></div>');
+  setTimeout(() => { try{ window.print(); }catch(e){} }, 60);
+}
+function billHtml(o){
+  const t = new Date(o.created_at);
+  const s = SET || {};
+  const shop = s.shopName || "Doner Club";
+  const line2 = (arr) => arr.filter(Boolean).join(" · ");
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between"><span>${k}</span><span>${v}</span></div>`;
+  return `<div style="text-align:center;font-weight:bold;font-size:16px">${esc(shop)}</div>
+  ${s.address ? `<div style="text-align:center;font-size:10px">${esc(s.address)}</div>` : ""}
+  ${s.callNumber ? `<div style="text-align:center;font-size:10px">Ph: ${esc(s.callNumber)}</div>` : ""}
+  <div>--------------------------------</div>
+  <div style="font-weight:bold">BILL ${esc(o.code || "")}</div>
+  <div style="font-size:10px">${t.toLocaleDateString("en-IN")} ${t.toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</div>
+  <div style="font-size:10px">${line2([o.order_type, o.order_type === "Dine-in" && o.table_no ? "Table " + o.table_no : ""])}</div>
+  <div style="font-size:10px">${esc(o.customer_name || "")}${o.phone ? " · " + esc(o.phone) : ""}</div>
+  ${o.order_type === "Delivery" && o.address ? `<div style="font-size:10px">${esc(o.address)}</div>` : ""}
+  <div>--------------------------------</div>
+  ${(o.items || []).map(i => `<div style="display:flex;justify-content:space-between;font-weight:bold;margin-top:3px"><span>${esc(i.name)}${i.variant ? " (" + esc(i.variant) + ")" : ""}</span><span>${money(i.total)}</span></div><div style="font-size:10px">${i.qty} x ${money(+i.qty ? (+i.total / +i.qty) : (+i.total || 0))}${i.addons && i.addons.length ? " + " + esc(i.addons.join(", ")) : ""}</div>`).join("")}
+  <div>--------------------------------</div>
+  ${row("Subtotal", money(o.subtotal))}
+  ${+o.discount ? row("Discount" + (o.coupon ? " (" + esc(o.coupon) + ")" : ""), "-" + money(o.discount)) : ""}
+  ${+o.delivery ? row("Delivery", money(o.delivery)) : ""}
+  <div style="display:flex;justify-content:space-between;font-weight:bold;font-size:15px;margin-top:4px"><span>TOTAL</span><span>${money(o.total)}</span></div>
+  <div>--------------------------------</div>
+  ${o.note ? `<div style="font-size:10px">Note: ${esc(o.note)}</div>` : ""}
+  <div style="text-align:center;margin-top:6px">Thank you! Visit again.</div>`;
+}
+function printBill(o){
+  if(!o) return;
+  $("#kotPrint").innerHTML = billHtml(o);
+  setTimeout(() => { try{ window.print(); }catch(e){} }, 60);
+}
+function printTestKot(){
+  printKot({ id: "test", code: "TEST", created_at: new Date().toISOString(), customer_name: "Test customer", order_type: "Pickup", total: 0, status: "new", note: "Test KOT", items: [{ name: "Chicken Roll", variant: "Regular", qty: 2, addons: ["Extra cheese"] }, { name: "Cola", variant: "", qty: 1, addons: [] }] });
+}
+$("#bell").onclick = toggleAlerts;
+$("#newBar").onclick = () => { $("#newBar").classList.remove("show"); show("orders"); };
+$("#kRefresh").onclick = loadKot;
+$("#kTest").onclick = printTestKot;
+$("#kAuto").checked = localStorage.getItem("dc_autokot") !== "off";
+$("#kAuto").onchange = () => localStorage.setItem("dc_autokot", $("#kAuto").checked ? "on" : "off");
+$("#kotList").addEventListener("click", e => {
+  const card = e.target.closest(".kot"); if(!card) return;
+  const id = card.dataset.id, o = KOTS.find(x => x.id === id); if(!o) return;
+  if(e.target.closest("[data-kprint]")) return printKot(o);
+  const st = e.target.closest("[data-kst]"); if(st) setKotStatus(id, st.dataset.kst);
+});
+$("#orders").addEventListener("click", e => {
+  const bill = e.target.closest("[data-bill]");
+  if(bill){ const o = ORDERS.find(x => x.id === bill.closest(".ord").dataset.id); if(o) printBill(o); return; }
+  const b = e.target.closest("[data-kot]"); if(!b) return;
+  const o = ORDERS.find(x => x.id === b.closest(".ord").dataset.id); if(o) printKot(o);
+});
+document.addEventListener("pointerdown", audioUnlock, { once: true });
+if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("./sw.js").catch(() => {});
+updateBell();
+
+/* ================= Start ================= */
+(async function(){
+  if(!sb) return showLogin();
+  const { data:{ session } } = await sb.auth.getSession();
+  if(session) enter(session); else showLogin();
+  sb.auth.onAuthStateChange((ev) => { if(ev==="SIGNED_OUT") showLogin(); });
+})();
+</script>
+</body>
+</html>
